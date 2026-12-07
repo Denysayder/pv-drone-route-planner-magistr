@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+if [ ! -f .env ]; then
+  python3 - <<'PYCODE'
+from pathlib import Path
+import secrets, os
+text = Path('env.example').read_text().replace('replace-with-random-secret', secrets.token_urlsafe(48)).replace('replace-with-random-password', secrets.token_urlsafe(32))
+fd = os.open('.env', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, 'w') as f: f.write(text)
+PYCODE
+fi
+project_name=$(docker compose config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])')
+docker build -t "$project_name-backend" ./backend
+docker build -t "$project_name-frontend" -f infra/Dockerfile .
+docker compose up --no-build -d --wait
+printf '\nOpen http://%s\n' "$(docker compose port frontend 80)"
